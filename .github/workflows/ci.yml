@@ -30,14 +30,17 @@ jobs:
         run: |
           find_postgres_bin() {
             for directory in /usr/lib/postgresql/*/bin; do
-              if [ -x "$directory/initdb" ] && [ -x "$directory/pg_ctl" ] && [ -x "$directory/createdb" ] && [ -x "$directory/psql" ]; then
+              if "$directory/initdb" --version >/dev/null 2>&1 \
+                && "$directory/pg_ctl" --version >/dev/null 2>&1 \
+                && "$directory/createdb" --version >/dev/null 2>&1 \
+                && "$directory/psql" --version >/dev/null 2>&1; then
                 echo "$directory"
               fi
             done | sort -V | tail -1
           }
           postgres_bin="$(find_postgres_bin)"
           if [ -z "$postgres_bin" ]; then
-            sudo apt-get update && sudo apt-get install -y postgresql
+            sudo apt-get update && sudo apt-get install -y postgresql-16
             postgres_bin="$(find_postgres_bin)"
           fi
           if [ -z "$postgres_bin" ]; then
