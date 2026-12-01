@@ -28,26 +28,12 @@ jobs:
         run: npm ci
       - name: Ensure PostgreSQL server binaries for database tests
         run: |
-          find_postgres_bin() {
-            for directory in /usr/lib/postgresql/*/bin; do
-              if "$directory/initdb" --version >/dev/null 2>&1 \
-                && "$directory/pg_ctl" --version >/dev/null 2>&1 \
-                && "$directory/createdb" --version >/dev/null 2>&1 \
-                && "$directory/psql" --version >/dev/null 2>&1; then
-                echo "$directory"
-              fi
-            done | sort -V | tail -1
-          }
-          postgres_bin="$(find_postgres_bin)"
-          if [ -z "$postgres_bin" ]; then
-            sudo apt-get update && sudo apt-get install -y postgresql-16
-            postgres_bin="$(find_postgres_bin)"
-          fi
-          if [ -z "$postgres_bin" ]; then
-            echo "Unable to locate a complete PostgreSQL server toolchain." >&2
-            exit 1
-          fi
-          echo "POSTGRES_BIN=$postgres_bin" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+          for binary in initdb pg_ctl createdb psql; do
+            "/usr/lib/postgresql/16/bin/$binary" --version
+          done
+          echo "POSTGRES_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
       - name: Lint
         run: npm run lint
       - name: Typecheck
