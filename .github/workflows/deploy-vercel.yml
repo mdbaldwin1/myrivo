@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 20
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_SCOPE: michael-baldwins-projects
+      VERCEL_SCOPE: sparkrm-inc
       VERCEL_PROJECT: myrivo
       PRODUCTION_DOMAIN: www.myrivo.app
       VERCEL_TEAM_ID: team_WDuH4UjqjLMrShaXrr9WDnwh
