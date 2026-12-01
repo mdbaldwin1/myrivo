@@ -22,18 +22,17 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version: 22
           cache: npm
       - name: Install dependencies
         run: npm ci
       - name: Ensure PostgreSQL server binaries for database tests
         run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-16
+          postgres_bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
           for binary in initdb pg_ctl createdb psql; do
-            "/usr/lib/postgresql/16/bin/$binary" --version
+            "$postgres_bin/$binary" --version
           done
-          echo "POSTGRES_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
+          echo "POSTGRES_BIN=$postgres_bin" >> "$GITHUB_ENV"
       - name: Lint
         run: npm run lint
       - name: Typecheck
