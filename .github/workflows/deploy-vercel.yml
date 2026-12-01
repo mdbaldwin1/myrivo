@@ -67,8 +67,16 @@ jobs:
       - name: Promote deployment to the production domains
         run: |
           set -euo pipefail
-          npx vercel promote "${{ steps.deploy.outputs.url }}" \
-            --yes --scope="$VERCEL_SCOPE" --token="$VERCEL_TOKEN"
+          if ! output="$(npx vercel promote "${{ steps.deploy.outputs.url }}" \
+            --yes --scope="$VERCEL_SCOPE" --token="$VERCEL_TOKEN" 2>&1)"; then
+            echo "$output"
+            if [[ "$output" != *"already the current production deployment"* ]]; then
+              exit 1
+            fi
+            echo "Deployment is already current in production; continuing."
+          else
+            echo "$output"
+          fi
 
       # Checking the domain merely answers would have passed happily through
       # the four days it spent serving a stale build, so ask Vercel which
