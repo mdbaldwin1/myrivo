@@ -3,6 +3,9 @@
 All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
+### Fixed
+- Fixed promoted Stripe checkouts failing after payment capture, so paid orders, inventory movements, promotion redemptions, and fees finalize atomically and remain safe to replay before confirmation notifications are sent.
+
 ## [0.2.0] - 2026-08-18
 
 ### Added

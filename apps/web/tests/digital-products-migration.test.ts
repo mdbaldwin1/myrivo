@@ -65,6 +65,10 @@ const digitalCheckoutCompositionMigration = join(
   repoRoot,
   "supabase/migrations/20260813003000_digital_checkout_composition.sql",
 );
+const promotedCheckoutFinalizationMigration = join(
+  repoRoot,
+  "supabase/migrations/20261201210000_fix_promoted_checkout_finalization.sql",
+);
 const digitalCheckoutPolicyMigration = join(
   repoRoot,
   "supabase/migrations/20260813004000_enforce_digital_checkout_policy.sql",
@@ -329,6 +333,9 @@ function findPostgresBinary(name: string) {
   ].filter((candidate): candidate is string => Boolean(candidate));
 
   return candidates.find((candidate) => {
+    if (candidate !== name) {
+      return existsSync(candidate);
+    }
     try {
       execFileSync(candidate, ["--version"], { stdio: "ignore" });
       return true;
@@ -491,6 +498,9 @@ beforeAll(() => {
   }
   if (!existsSync(digitalCheckoutCompositionMigration)) {
     throw new Error(`Missing digital checkout composition migration: ${digitalCheckoutCompositionMigration}`);
+  }
+  if (!existsSync(promotedCheckoutFinalizationMigration)) {
+    throw new Error(`Missing promoted checkout finalization migration: ${promotedCheckoutFinalizationMigration}`);
   }
   if (!existsSync(digitalCheckoutPolicyMigration)) {
     throw new Error(`Missing digital checkout policy migration: ${digitalCheckoutPolicyMigration}`);
@@ -4490,6 +4500,91 @@ describe("digital checkout composition database contract", () => {
     'productType', 'physical',
     'unitPriceCents', 1500
   )`;
+
+  it("finalizes a promoted checkout and records its redemption exactly once", () => {
+    const promotionId = "d2000000-0000-4000-8000-000000000001";
+    const checkout = createAttempt({
+      attemptSuffix: "000000000699",
+      fingerprintCharacter: "f",
+      composition: "physical_only",
+      fulfillmentMethod: "shipping",
+      customerPhone: "555-0199",
+      items: `jsonb_build_array(${physicalItem()})`,
+    });
+
+    runSql(
+      "full_chain",
+      `insert into public.promotions(
+         id, store_id, code, discount_type, discount_value, starts_at,
+         is_active, times_redeemed
+       ) values (
+         '${promotionId}', '${ids.manifestStore}', 'BESTIE20', 'percent', 20,
+         now() - interval '1 day', true, 0
+       );
+       update public.storefront_checkout_sessions
+       set promo_code = 'BESTIE20',
+           promo_codes_json = '["BESTIE20"]'::jsonb,
+           applied_promotions_json = jsonb_build_array(jsonb_build_object(
+             'promotionId', '${promotionId}', 'code', 'BESTIE20'
+           )),
+           item_total_cents = 1200,
+           platform_fee_cents = 60,
+           stripe_payment_intent_id = 'pi_promoted_checkout_regression'
+       where id = '${checkout.id}'`,
+    );
+
+    const firstOrderId = runSql(
+      "full_chain",
+      `set role service_role;
+       select order_id from public.stub_checkout_create_paid_order_with_manifest(
+         'manifest-store', 'composition@example.test', null, '[]'::jsonb,
+         'pi_promoted_checkout_regression', 300, 'BESTIE20', '${checkout.id}', null
+       );
+       reset role`,
+    );
+    const replayOrderId = runSql(
+      "full_chain",
+      `set role service_role;
+       select order_id from public.stub_checkout_create_paid_order_with_manifest(
+         'manifest-store', 'composition@example.test', null, '[]'::jsonb,
+         'pi_promoted_checkout_regression', 300, 'BESTIE20', '${checkout.id}', null
+       );
+       reset role`,
+    );
+
+    expect(replayOrderId).toBe(firstOrderId);
+    expect(
+      runSql(
+        "full_chain",
+        `select status || ':' || total_cents::text || ':' || promo_code
+         from public.orders where id = '${firstOrderId}'`,
+      ),
+    ).toBe("paid:1900:BESTIE20");
+    expect(
+      runSql(
+        "full_chain",
+        `select count(*)::text || ':' || max(times_redeemed)::text
+         from public.promotion_redemptions redemption
+         join public.promotions promotion on promotion.id = redemption.promotion_id
+         where redemption.order_id = '${firstOrderId}'
+           and redemption.promotion_id = '${promotionId}'`,
+      ),
+    ).toBe("1:1");
+    expect(
+      runSql(
+        "full_chain",
+        `select count(*)::text || ':' || max(platform_fee_cents)::text
+         from public.order_fee_breakdowns where order_id = '${firstOrderId}'`,
+      ),
+    ).toBe("1:60");
+    expect(
+      runSql(
+        "full_chain",
+        `select count(*)::text || ':' || sum(delta_qty)::text
+         from public.inventory_movements where order_id = '${firstOrderId}'`,
+      ),
+    ).toBe("1:-1");
+  });
 
   it("rejects direct digital and mixed attempts without the configured consent and license snapshots", () => {
     expectRejected("full_chain", buildAttemptStatement({

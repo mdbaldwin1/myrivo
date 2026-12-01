@@ -146,6 +146,9 @@ function findPostgresBinary(name: string) {
     name,
   ].filter((candidate): candidate is string => Boolean(candidate));
   return candidates.find((candidate) => {
+    if (candidate !== name) {
+      return existsSync(candidate);
+    }
     try {
       execFileSync(candidate, ["--version"], { stdio: "ignore" });
       return true;
@@ -268,7 +271,7 @@ function commit(grantId: string, fingerprint = fingerprintA) {
 beforeAll(() => {
   if (!initdb || !pgCtl || !createdb || !psql) {
     throw new Error(
-      "PostgreSQL 17 binaries are required for grant concurrency tests",
+      "PostgreSQL server binaries are required for grant concurrency tests",
     );
   }
   if (!existsSync(grantMigration)) {
