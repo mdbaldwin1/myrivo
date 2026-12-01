@@ -333,6 +333,9 @@ function findPostgresBinary(name: string) {
   ].filter((candidate): candidate is string => Boolean(candidate));
 
   return candidates.find((candidate) => {
+    if (candidate !== name) {
+      return existsSync(candidate);
+    }
     try {
       execFileSync(candidate, ["--version"], { stdio: "ignore" });
       return true;
