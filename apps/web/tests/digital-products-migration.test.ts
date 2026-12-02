@@ -3983,10 +3983,13 @@ describe("durable digital delivery", () => {
        where id = '${fixture.orderId}'`,
       "stale_fulfillment_race_206",
     );
+    const staleFulfillmentRejected = expect(staleFulfillment).rejects.toThrow(
+      /cancelled|terminal/i,
+    );
     await waitForPostgresLock("full_chain", "stale_fulfillment_race_206");
 
     await refund;
-    await expect(staleFulfillment).rejects.toThrow(/cancelled|terminal/i);
+    await staleFulfillmentRejected;
     expect(
       runSql(
         "full_chain",
