@@ -3140,6 +3140,48 @@ describe("durable digital delivery", () => {
     return fixture;
   }
 
+  function createPhysicalRefundFixture(
+    suffix: string,
+    fulfillmentStatus = "pending_fulfillment",
+    madeToOrder = false,
+  ) {
+    const productId = `23000000-0000-4000-8000-${suffix}`;
+    const variantId = `33000000-0000-4000-8000-${suffix}`;
+    const orderId = `43000000-0000-4000-8000-${suffix}`;
+    runSql(
+      "full_chain",
+      `insert into public.products(
+         id, store_id, title, description, price_cents, inventory_qty, status, product_type
+       ) values (
+         '${productId}', '${ids.manifestStore}', 'Refund fixture', '', 1000,
+         ${madeToOrder ? 0 : 8}, 'active', 'physical'
+       );
+       insert into public.product_variants(
+         id, store_id, product_id, price_cents, inventory_qty, is_made_to_order,
+         is_default, status
+       ) values (
+         '${variantId}', '${ids.manifestStore}', '${productId}', 1000,
+         ${madeToOrder ? 0 : 8}, ${madeToOrder}, true, 'active'
+       );
+       insert into public.orders(
+         id, store_id, customer_email, subtotal_cents, total_cents, status, fulfillment_status
+       ) values (
+         '${orderId}', '${ids.manifestStore}', 'physical-refund@example.test',
+         2000, 2000, 'paid', '${fulfillmentStatus}'
+       );
+       insert into public.order_items(
+         order_id, product_id, product_variant_id, quantity, unit_price_cents
+       ) values ('${orderId}', '${productId}', '${variantId}', 2, 1000);
+       insert into public.inventory_movements(
+         store_id, product_id, product_variant_id, order_id, delta_qty, reason, note
+       ) values (
+         '${ids.manifestStore}', '${productId}', '${variantId}', '${orderId}',
+         -2, 'sale', 'Refund lifecycle fixture sale'
+       )`,
+    );
+    return { orderId, productId, variantId };
+  }
+
   function insertRefund(orderId: string, suffix: string, amountCents: number) {
     return runSql(
       "full_chain",
@@ -3764,6 +3806,203 @@ describe("durable digital delivery", () => {
          where order_id = '${fixture.orderId}' and revoked_at is null`,
       ),
     ).toBe("0");
+  });
+
+  it("cancels and restores a pending physical order exactly once after a full refund", () => {
+    const fixture = createPhysicalRefundFixture("000000000201");
+    const refundId = insertRefund(fixture.orderId, "000000000201", 2000);
+    runSql(
+      "full_chain",
+      refundSyncStatement({
+        refundId,
+        stripeRefundId: "re_physical_full_201",
+        status: "succeeded",
+        eventId: "evt_physical_full_201",
+        eventCreatedAt: "2026-12-01T22:01:00Z",
+      }),
+    );
+
+    expect(
+      runSql(
+        "full_chain",
+        `select status || ':' || fulfillment_status from public.orders where id = '${fixture.orderId}'`,
+      ),
+    ).toBe("cancelled:cancelled");
+    expect(
+      runSql(
+        "full_chain",
+        `select p.inventory_qty::text || ':' || v.inventory_qty::text
+         from public.products p join public.product_variants v on v.product_id = p.id
+         where p.id = '${fixture.productId}'`,
+      ),
+    ).toBe("10:10");
+    expect(
+      runSql(
+        "full_chain",
+        `select string_agg(reason || ':' || delta_qty::text, ',' order by created_at, id)
+         from public.inventory_movements where order_id = '${fixture.orderId}'`,
+      ),
+    ).toBe("sale:-2,restock:2");
+
+    runSql("full_chain", `select public.reconcile_full_refund_physical_lifecycle('${fixture.orderId}')`);
+    expect(
+      runSql(
+        "full_chain",
+        `select count(*)::text || ':' || sum(delta_qty)::text
+         from public.inventory_movements where order_id = '${fixture.orderId}'`,
+      ),
+    ).toBe("2:0");
+    expect(
+      runSql(
+        "full_chain",
+        `select count(*) from public.refund_inventory_restorations where order_id = '${fixture.orderId}'`,
+      ),
+    ).toBe("1");
+  });
+
+  it("waits for cumulative full refund before restoring physical inventory", () => {
+    const fixture = createPhysicalRefundFixture("000000000202");
+    const firstRefund = insertRefund(fixture.orderId, "000000000202", 500);
+    runSql(
+      "full_chain",
+      refundSyncStatement({
+        refundId: firstRefund,
+        stripeRefundId: "re_physical_partial_202",
+        status: "succeeded",
+        eventId: "evt_physical_partial_202",
+        eventCreatedAt: "2026-12-01T22:02:00Z",
+      }),
+    );
+    expect(
+      runSql(
+        "full_chain",
+        `select status || ':' || fulfillment_status from public.orders where id = '${fixture.orderId}'`,
+      ),
+    ).toBe("paid:pending_fulfillment");
+    expect(runSql("full_chain", `select inventory_qty from public.products where id = '${fixture.productId}'`)).toBe("8");
+
+    const secondRefund = insertRefund(fixture.orderId, "000000000203", 1500);
+    runSql(
+      "full_chain",
+      refundSyncStatement({
+        refundId: secondRefund,
+        stripeRefundId: "re_physical_remainder_202",
+        status: "succeeded",
+        eventId: "evt_physical_remainder_202",
+        eventCreatedAt: "2026-12-01T22:03:00Z",
+      }),
+    );
+    expect(runSql("full_chain", `select inventory_qty from public.products where id = '${fixture.productId}'`)).toBe("10");
+  });
+
+  it("does not restore a full refund after physical fulfillment has started", () => {
+    const fixture = createPhysicalRefundFixture("000000000204", "packing");
+    const refundId = insertRefund(fixture.orderId, "000000000204", 2000);
+    runSql(
+      "full_chain",
+      refundSyncStatement({
+        refundId,
+        stripeRefundId: "re_physical_packing_204",
+        status: "succeeded",
+        eventId: "evt_physical_packing_204",
+        eventCreatedAt: "2026-12-01T22:04:00Z",
+      }),
+    );
+    expect(
+      runSql(
+        "full_chain",
+        `select status || ':' || fulfillment_status from public.orders where id = '${fixture.orderId}'`,
+      ),
+    ).toBe("paid:packing");
+    expect(runSql("full_chain", `select inventory_qty from public.products where id = '${fixture.productId}'`)).toBe("8");
+  });
+
+  it("cancels a made-to-order full refund without manufacturing inventory", () => {
+    const fixture = createPhysicalRefundFixture(
+      "000000000205",
+      "pending_fulfillment",
+      true,
+    );
+    const refundId = insertRefund(fixture.orderId, "000000000205", 2000);
+    runSql(
+      "full_chain",
+      refundSyncStatement({
+        refundId,
+        stripeRefundId: "re_physical_made_to_order_205",
+        status: "succeeded",
+        eventId: "evt_physical_made_to_order_205",
+        eventCreatedAt: "2026-12-01T22:05:00Z",
+      }),
+    );
+
+    expect(
+      runSql(
+        "full_chain",
+        `select status || ':' || fulfillment_status from public.orders where id = '${fixture.orderId}'`,
+      ),
+    ).toBe("cancelled:cancelled");
+    expect(
+      runSql(
+        "full_chain",
+        `select p.inventory_qty::text || ':' || v.inventory_qty::text
+         from public.products p join public.product_variants v on v.product_id = p.id
+         where p.id = '${fixture.productId}'`,
+      ),
+    ).toBe("0:0");
+    expect(
+      runSql(
+        "full_chain",
+        `select count(*) from public.inventory_movements
+         where order_id = '${fixture.orderId}' and reason = 'restock'`,
+      ),
+    ).toBe("0");
+  });
+
+  it("does not let a stale fulfillment write resurrect a refunded order", async () => {
+    const fixture = createPhysicalRefundFixture("000000000206");
+    const refundId = insertRefund(fixture.orderId, "000000000206", 2000);
+    const refundSession = "refund_lifecycle_race_206";
+    const refund = runSqlAsync(
+      "full_chain",
+      `begin;
+       ${refundSyncStatement({
+         refundId,
+         stripeRefundId: "re_physical_race_206",
+         status: "succeeded",
+         eventId: "evt_physical_race_206",
+         eventCreatedAt: "2026-12-01T22:06:00Z",
+       })};
+       select pg_sleep(0.6);
+       commit;`,
+      refundSession,
+    );
+    await waitForPostgresSession("full_chain", refundSession);
+    const staleFulfillment = runSqlAsync(
+      "full_chain",
+      `update public.orders set fulfillment_status = 'packing'
+       where id = '${fixture.orderId}'`,
+      "stale_fulfillment_race_206",
+    );
+    const staleFulfillmentRejected = expect(staleFulfillment).rejects.toThrow(
+      /cancelled|terminal/i,
+    );
+    await waitForPostgresLock("full_chain", "stale_fulfillment_race_206");
+
+    await refund;
+    await staleFulfillmentRejected;
+    expect(
+      runSql(
+        "full_chain",
+        `select status || ':' || fulfillment_status from public.orders where id = '${fixture.orderId}'`,
+      ),
+    ).toBe("cancelled:cancelled");
+    expect(
+      runSql(
+        "full_chain",
+        `select count(*)::text || ':' || sum(delta_qty)::text
+         from public.inventory_movements where order_id = '${fixture.orderId}'`,
+      ),
+    ).toBe("2:0");
   });
 
   it("makes repeated and stale refund events no-ops with one exact audit", () => {

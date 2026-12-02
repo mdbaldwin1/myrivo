@@ -85,6 +85,67 @@ describe("OrderDetailPanel", () => {
     expect(screen.getByText("Taylor Buyer • 12 Main St • Nashville, TN, 37201 • US")).toBeTruthy();
   });
 
+  test("renders a cancelled physical fulfillment as terminal", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        order: {
+          id: "order-cancelled",
+          customer_email: "buyer@example.com",
+          customer_first_name: "Taylor",
+          customer_last_name: "Buyer",
+          customer_phone: null,
+          customer_note: null,
+          shipping_address_json: null,
+          subtotal_cents: 2800,
+          total_cents: 2800,
+          status: "cancelled",
+          fulfillment_method: "pickup",
+          fulfillment_label: "Pickup",
+          fulfillment_status: "cancelled",
+          pickup_location_id: "pickup-1",
+          pickup_location_snapshot_json: null,
+          pickup_window_start_at: null,
+          pickup_window_end_at: null,
+          pickup_timezone: null,
+          fulfilled_at: null,
+          shipped_at: null,
+          delivered_at: null,
+          discount_cents: 0,
+          promo_code: null,
+          currency: "usd",
+          carrier: null,
+          tracking_number: null,
+          tracking_url: null,
+          shipment_status: null,
+          last_tracking_sync_at: null,
+          created_at: "2026-12-01T22:00:00.000Z",
+          order_fee_breakdowns: null
+        },
+        items: [{
+          id: "item-1",
+          product_id: "product-1",
+          product_variant_id: "variant-1",
+          variant_label: null,
+          variant_snapshot: {},
+          quantity: 1,
+          unit_price_cents: 2800,
+          products: { title: "Physical product", product_type: "physical" }
+        }],
+        refunds: [],
+        disputes: [],
+        shippingDelays: [],
+        timelineEvents: []
+      })
+    })));
+    const onReschedulePickup = vi.fn();
+
+    render(<OrderDetailPanel orderId="order-cancelled" onReschedulePickup={onReschedulePickup} />);
+
+    await waitFor(() => expect(screen.getByText("Cancelled")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Reschedule pickup" })).toBeNull();
+  });
+
   test("renders digital operations separately and omits physical fulfillment status for digital-only orders", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({
       ok: true,

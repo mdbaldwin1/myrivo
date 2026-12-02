@@ -476,7 +476,7 @@ export type OrderRecord = {
   subtotal_cents: number;
   total_cents: number;
   status: OrderStatus;
-  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
   fulfilled_at: string | null;
   shipped_at: string | null;
   delivered_at: string | null;
