@@ -7,12 +7,102 @@ alter table public.orders
     'pending_fulfillment', 'packing', 'shipped', 'delivered', 'cancelled'
   ));
 
+alter table public.inventory_movements
+  add column if not exists restockable_qty integer;
+
+update public.inventory_movements movement
+set restockable_qty = case
+  when movement.reason <> 'sale' or movement.delta_qty >= 0 then 0
+  when movement.product_variant_id is null then -movement.delta_qty
+  when coalesce(variant.is_made_to_order, false) then 0
+  else -movement.delta_qty
+end
+from public.product_variants variant
+where movement.restockable_qty is null
+  and movement.product_variant_id = variant.id;
+
+update public.inventory_movements movement
+set restockable_qty = case
+  when movement.reason = 'sale' and movement.delta_qty < 0
+    then -movement.delta_qty
+  else 0
+end
+where movement.restockable_qty is null;
+
+alter table public.inventory_movements
+  alter column restockable_qty set default 0,
+  alter column restockable_qty set not null,
+  add constraint inventory_movements_restockable_qty_check
+    check (restockable_qty >= 0 and restockable_qty <= abs(delta_qty));
+
+create or replace function public.snapshot_inventory_movement_restockable_quantity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_is_made_to_order boolean;
+begin
+  new.restockable_qty := 0;
+  if new.reason <> 'sale' or new.delta_qty >= 0 then return new; end if;
+  if new.product_variant_id is null then
+    new.restockable_qty := -new.delta_qty;
+    return new;
+  end if;
+
+  select variant.is_made_to_order into v_is_made_to_order
+  from public.product_variants variant
+  where variant.id = new.product_variant_id;
+  if not coalesce(v_is_made_to_order, false) then
+    new.restockable_qty := -new.delta_qty;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists inventory_movements_snapshot_restockable_quantity
+  on public.inventory_movements;
+create trigger inventory_movements_snapshot_restockable_quantity
+before insert on public.inventory_movements
+for each row execute function public.snapshot_inventory_movement_restockable_quantity();
+
+create or replace function public.enforce_terminal_order_fulfillment_state()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if old.fulfillment_status = 'cancelled'
+     and new.fulfillment_status is distinct from old.fulfillment_status
+  then
+    raise exception 'Cancelled fulfillment is terminal';
+  end if;
+  if old.status = 'cancelled'
+     and new.fulfillment_status is distinct from old.fulfillment_status
+  then
+    raise exception 'Cancelled order fulfillment is terminal';
+  end if;
+  if new.fulfillment_status is distinct from old.fulfillment_status
+     and old.status <> 'paid'
+  then
+    raise exception 'Only paid orders can advance fulfillment';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists orders_enforce_terminal_fulfillment_state on public.orders;
+create trigger orders_enforce_terminal_fulfillment_state
+before update of status, fulfillment_status on public.orders
+for each row execute function public.enforce_terminal_order_fulfillment_state();
+
 create table if not exists public.refund_inventory_restorations (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null unique references public.orders(id) on delete cascade,
   refund_id uuid not null references public.order_refunds(id) on delete restrict,
   store_id uuid not null references public.stores(id) on delete cascade,
-  restored_quantity integer not null check (restored_quantity > 0),
+  restored_quantity integer not null check (restored_quantity >= 0),
   created_at timestamptz not null default clock_timestamp()
 );
 
@@ -75,12 +165,17 @@ begin
     return false;
   end if;
 
-  select -sum(movement.delta_qty)::integer into v_restored_quantity
+  select coalesce(sum(movement.restockable_qty), 0)::integer into v_restored_quantity
   from public.inventory_movements movement
   where movement.order_id = v_order.id
     and movement.reason = 'sale'
     and movement.delta_qty < 0;
-  if coalesce(v_restored_quantity, 0) <= 0 then return false; end if;
+  if not exists (
+    select 1 from public.inventory_movements movement
+    where movement.order_id = v_order.id
+      and movement.reason = 'sale'
+      and movement.delta_qty < 0
+  ) then return false; end if;
 
   insert into public.refund_inventory_restorations(
     order_id, refund_id, store_id, restored_quantity
@@ -92,13 +187,14 @@ begin
 
   with restored as (
     select movement.product_variant_id,
-           -sum(movement.delta_qty)::integer as quantity
+           sum(movement.restockable_qty)::integer as quantity
     from public.inventory_movements movement
     where movement.order_id = v_order.id
       and movement.reason = 'sale'
       and movement.delta_qty < 0
       and movement.product_variant_id is not null
     group by movement.product_variant_id
+    having sum(movement.restockable_qty) > 0
   )
   update public.product_variants variant
   set inventory_qty = variant.inventory_qty + restored.quantity
@@ -126,13 +222,14 @@ begin
 
   with restored as (
     select movement.product_id,
-           -sum(movement.delta_qty)::integer as quantity
+           sum(movement.restockable_qty)::integer as quantity
     from public.inventory_movements movement
     where movement.order_id = v_order.id
       and movement.reason = 'sale'
       and movement.delta_qty < 0
       and movement.product_variant_id is null
     group by movement.product_id
+    having sum(movement.restockable_qty) > 0
   )
   update public.products product
   set inventory_qty = product.inventory_qty + restored.quantity
@@ -144,14 +241,15 @@ begin
     delta_qty, reason, note
   )
   select movement.store_id, movement.product_id, movement.product_variant_id,
-         movement.order_id, -sum(movement.delta_qty)::integer, 'restock',
+         movement.order_id, sum(movement.restockable_qty)::integer, 'restock',
          'Automatic restock after full refund ' || v_refund.id::text
   from public.inventory_movements movement
   where movement.order_id = v_order.id
     and movement.reason = 'sale'
     and movement.delta_qty < 0
   group by movement.store_id, movement.product_id,
-           movement.product_variant_id, movement.order_id;
+           movement.product_variant_id, movement.order_id
+  having sum(movement.restockable_qty) > 0;
 
   update public.orders placed_order
   set status = 'cancelled',
@@ -226,6 +324,8 @@ revoke all on function public.apply_full_refund_physical_lifecycle(uuid)
 revoke all on function public.apply_full_refund_physical_lifecycle_trigger()
   from public, anon, authenticated;
 revoke all on function public.reconcile_full_refund_physical_lifecycle(uuid)
+  from public, anon, authenticated;
+revoke all on function public.snapshot_inventory_movement_restockable_quantity()
   from public, anon, authenticated;
 
 grant execute on function public.reconcile_full_refund_physical_lifecycle(uuid)
