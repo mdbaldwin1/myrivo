@@ -32,7 +32,7 @@ export type RegisteredTracker = {
   trackingUrl: string | null;
 };
 
-type FulfillmentStatus = "pending_fulfillment" | "packing" | "shipped" | "delivered";
+type FulfillmentStatus = "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
 
 function normalizeCarrier(value: string | null | undefined): string | null {
   if (!value) {
@@ -243,7 +243,8 @@ const fulfillmentStatusRank: Record<FulfillmentStatus, number> = {
   pending_fulfillment: 0,
   packing: 1,
   shipped: 2,
-  delivered: 3
+  delivered: 3,
+  cancelled: 4
 };
 
 export function resolveMonotonicFulfillmentStatus(current: FulfillmentStatus, candidate: "shipped" | "delivered" | null): FulfillmentStatus {

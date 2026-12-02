@@ -22,7 +22,7 @@ type DashboardOrderRow = {
   id: string;
   total_cents: number;
   status: "pending" | "paid" | "failed" | "cancelled";
-  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
   shipment_status: string | null;
   discount_cents: number;
   fulfillment_method: "pickup" | "shipping" | null;

@@ -62,7 +62,7 @@ type PickupOrderRow = {
   id: string;
   store_id: string;
   fulfillment_method: "pickup" | "shipping" | null;
-  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
   pickup_location_id: string | null;
   pickup_location_snapshot_json: Record<string, unknown> | null;
   pickup_window_start_at: string | null;
