@@ -62,7 +62,7 @@ type PickupOrderRow = {
   id: string;
   store_id: string;
   fulfillment_method: "pickup" | "shipping" | null;
-  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
   pickup_location_id: string | null;
   pickup_location_snapshot_json: Record<string, unknown> | null;
   pickup_window_start_at: string | null;
@@ -201,8 +201,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Only pickup orders can be rescheduled." }, { status: 400 });
   }
 
-  if (data.order.fulfillment_status === "delivered") {
-    return NextResponse.json({ error: "Delivered pickup orders cannot be changed." }, { status: 400 });
+  if (["delivered", "cancelled"].includes(data.order.fulfillment_status)) {
+    return NextResponse.json({ error: "Completed or cancelled pickup orders cannot be changed." }, { status: 400 });
   }
 
   if (!data.pickupSettings?.pickup_enabled) {
@@ -262,8 +262,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Only pickup orders can be rescheduled." }, { status: 400 });
   }
 
-  if (data.order.fulfillment_status === "delivered") {
-    return NextResponse.json({ error: "Delivered pickup orders cannot be changed." }, { status: 400 });
+  if (["delivered", "cancelled"].includes(data.order.fulfillment_status)) {
+    return NextResponse.json({ error: "Completed or cancelled pickup orders cannot be changed." }, { status: 400 });
   }
 
   if (!data.pickupSettings?.pickup_enabled) {
@@ -294,11 +294,16 @@ export async function POST(request: NextRequest) {
     })
     .eq("id", data.order.id)
     .eq("store_id", bundle.store.id)
+    .in("fulfillment_status", ["pending_fulfillment", "packing", "shipped"])
     .select(orderSelect)
-    .single();
+    .maybeSingle();
 
   if (updateError) {
     return NextResponse.json({ error: updateError.message }, { status: 500 });
+  }
+
+  if (!order) {
+    return NextResponse.json({ error: "Order is no longer eligible for pickup changes." }, { status: 409 });
   }
 
   await logAuditEvent({

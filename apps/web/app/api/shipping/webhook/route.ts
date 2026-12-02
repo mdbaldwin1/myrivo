@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
     let order: {
       id: string;
       store_id: string;
-      fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+      fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
       delivered_at: string | null;
       shipped_at: string | null;
     } | null =
@@ -160,14 +160,14 @@ export async function POST(request: NextRequest) {
             .maybeSingle<{
               id: string;
               store_id: string;
-              fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+              fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
               delivered_at: string | null;
               shipped_at: string | null;
             }>()
         : await trackerQuery.maybeSingle<{
             id: string;
             store_id: string;
-            fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+            fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
             delivered_at: string | null;
             shipped_at: string | null;
           }>();
@@ -190,14 +190,14 @@ export async function POST(request: NextRequest) {
             .maybeSingle<{
               id: string;
               store_id: string;
-              fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+              fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
               delivered_at: string | null;
               shipped_at: string | null;
             }>()
         : await scopedQuery.maybeSingle<{
             id: string;
             store_id: string;
-            fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+            fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
             delivered_at: string | null;
             shipped_at: string | null;
           }>();

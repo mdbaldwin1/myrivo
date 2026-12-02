@@ -24,7 +24,7 @@ export type DashboardHomeOrder = {
   storeSlug: string | null;
   totalCents: number;
   status: "pending" | "paid" | "failed" | "cancelled";
-  fulfillmentStatus: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+  fulfillmentStatus: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
   trackingUrl: string | null;
   createdAt: string;
 };

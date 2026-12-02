@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Kept refunded-order cancellation terminal across dashboards, customer views, pickup tools, and carrier tracking updates so delayed shipment events cannot resurrect cancelled fulfillment.
 - Fully refunded physical orders that have not entered fulfillment now cancel automatically, restore their exact inventory once, and leave an auditable restock trail.
 - Fixed promoted Stripe checkouts failing after payment capture, so paid orders, inventory movements, promotion redemptions, and fees finalize atomically and remain safe to replay before confirmation notifications are sent.
 

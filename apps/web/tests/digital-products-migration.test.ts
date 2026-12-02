@@ -3879,7 +3879,27 @@ describe("durable digital delivery", () => {
         `select status || ':' || fulfillment_status from public.orders where id = '${fixture.orderId}'`,
       ),
     ).toBe("paid:pending_fulfillment");
-    expect(runSql("full_chain", `select inventory_qty from public.products where id = '${fixture.productId}'`)).toBe("8");
+    expect(
+      runSql(
+        "full_chain",
+        `select p.inventory_qty::text || ':' || v.inventory_qty::text
+         from public.products p join public.product_variants v on v.product_id = p.id
+         where p.id = '${fixture.productId}'`,
+      ),
+    ).toBe("8:8");
+    expect(
+      runSql(
+        "full_chain",
+        `select string_agg(reason || ':' || delta_qty::text, ',' order by created_at)
+         from public.inventory_movements where order_id = '${fixture.orderId}'`,
+      ),
+    ).toBe("sale:-2");
+    expect(
+      runSql(
+        "full_chain",
+        `select count(*) from public.refund_inventory_restorations where order_id = '${fixture.orderId}'`,
+      ),
+    ).toBe("0");
 
     const secondRefund = insertRefund(fixture.orderId, "000000000203", 1500);
     runSql(
@@ -3892,7 +3912,52 @@ describe("durable digital delivery", () => {
         eventCreatedAt: "2026-12-01T22:03:00Z",
       }),
     );
-    expect(runSql("full_chain", `select inventory_qty from public.products where id = '${fixture.productId}'`)).toBe("10");
+    expect(
+      runSql(
+        "full_chain",
+        `select status || ':' || fulfillment_status from public.orders where id = '${fixture.orderId}'`,
+      ),
+    ).toBe("cancelled:cancelled");
+    expect(
+      runSql(
+        "full_chain",
+        `select p.inventory_qty::text || ':' || v.inventory_qty::text
+         from public.products p join public.product_variants v on v.product_id = p.id
+         where p.id = '${fixture.productId}'`,
+      ),
+    ).toBe("10:10");
+    expect(
+      runSql(
+        "full_chain",
+        `select string_agg(reason || ':' || delta_qty::text, ',' order by created_at)
+         from public.inventory_movements where order_id = '${fixture.orderId}'`,
+      ),
+    ).toBe("sale:-2,restock:2");
+    expect(
+      runSql(
+        "full_chain",
+        `select count(*)::text || ':' || max(restored_quantity)::text
+         from public.refund_inventory_restorations where order_id = '${fixture.orderId}'
+           and refund_id = '${secondRefund}'`,
+      ),
+    ).toBe("1:2");
+
+    runSql("full_chain", `select public.reconcile_full_refund_physical_lifecycle('${fixture.orderId}')`);
+    expect(
+      runSql(
+        "full_chain",
+        `select count(*)::text || ':' || sum(delta_qty)::text
+         from public.inventory_movements where order_id = '${fixture.orderId}'`,
+      ),
+    ).toBe("2:0");
+    expect(
+      runSql(
+        "full_chain",
+        `select p.inventory_qty::text || ':' || v.inventory_qty::text
+         from public.products p join public.product_variants v on v.product_id = p.id
+         where p.id = '${fixture.productId}'`,
+      ),
+    ).toBe("10:10");
   });
 
   it("does not restore a full refund after physical fulfillment has started", () => {
