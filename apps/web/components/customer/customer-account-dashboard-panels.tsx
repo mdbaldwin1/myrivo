@@ -39,7 +39,7 @@ type RecentOrderEntry = {
   id: string;
   total_cents: number;
   status: string;
-  fulfillment_status?: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+  fulfillment_status?: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
   created_at: string;
   stores: Pick<StoreReference, "name" | "slug"> | Pick<StoreReference, "name" | "slug">[] | null;
 };

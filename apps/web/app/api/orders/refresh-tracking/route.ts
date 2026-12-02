@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
       tracking_number: string | null;
       shipment_tracker_id: string | null;
       shipment_status: string | null;
-      fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+      fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
       delivered_at: string | null;
       shipped_at: string | null;
     }>();

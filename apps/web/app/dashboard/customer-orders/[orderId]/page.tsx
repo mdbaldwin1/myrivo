@@ -61,7 +61,7 @@ export default async function DashboardCustomerOrderPage({ params, searchParams 
       pickup_window_end_at: string | null;
       pickup_timezone: string | null;
       status: "pending" | "paid" | "failed" | "cancelled";
-      fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+      fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
       created_at: string;
       fulfilled_at: string | null;
       shipped_at: string | null;

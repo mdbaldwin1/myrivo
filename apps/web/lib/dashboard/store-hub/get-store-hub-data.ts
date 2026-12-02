@@ -19,7 +19,7 @@ type OrderRow = {
   store_id: string;
   total_cents: number;
   status: "pending" | "paid" | "failed" | "cancelled";
-  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
   shipment_status: string | null;
   fulfillment_method: "pickup" | "shipping" | null;
   pickup_window_start_at: string | null;
