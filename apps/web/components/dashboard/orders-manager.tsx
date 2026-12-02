@@ -73,14 +73,16 @@ const fulfillmentStatusOptions: Array<OrderRecord["fulfillment_status"]> = [
   "pending_fulfillment",
   "packing",
   "shipped",
-  "delivered"
+  "delivered",
+  "cancelled"
 ];
 
 function formatFulfillmentStatus(status: OrderRecord["fulfillment_status"]) {
   if (status === "pending_fulfillment") return "Pending fulfillment";
   if (status === "packing") return "Packing";
   if (status === "shipped") return "Shipped";
-  return "Delivered";
+  if (status === "delivered") return "Delivered";
+  return "Cancelled";
 }
 
 function getFulfillmentOptionsForCurrent(status: OrderRecord["fulfillment_status"]) {
@@ -93,7 +95,10 @@ function getFulfillmentOptionsForCurrent(status: OrderRecord["fulfillment_status
   if (status === "shipped") {
     return ["shipped", "delivered"] as const;
   }
-  return ["delivered"] as const;
+  if (status === "delivered") {
+    return ["delivered"] as const;
+  }
+  return ["cancelled"] as const;
 }
 
 function getFeeBreakdown(order: OrderRow): OrderFeeBreakdown | null {
@@ -429,6 +434,7 @@ export function OrdersManager({ initialOrders }: OrdersManagerProps) {
                         <TableCell onClick={stopRowClick}>
                           <Select
                             value={order.fulfillment_status}
+                            disabled={order.fulfillment_status === "cancelled"}
                             onChange={(event) => void updateFulfillment(order.id, event.target.value as OrderRecord["fulfillment_status"])}
                           >
                             {getFulfillmentOptionsForCurrent(order.fulfillment_status).map((status) => (
@@ -464,7 +470,9 @@ export function OrdersManager({ initialOrders }: OrdersManagerProps) {
                               <DropdownMenuContent align="end">
                                 <DropdownMenuItem onClick={() => openOrderDetail(order.id)}>View</DropdownMenuItem>
                                 <DropdownMenuSeparator />
-                                {order.fulfillment_method === "pickup" && order.fulfillment_status !== "delivered" ? (
+                                {order.fulfillment_method === "pickup" &&
+                                order.fulfillment_status !== "delivered" &&
+                                order.fulfillment_status !== "cancelled" ? (
                                   <>
                                     <DropdownMenuItem onClick={() => setPickupOverrideOrderId(order.id)}>Reschedule pickup</DropdownMenuItem>
                                     <DropdownMenuSeparator />

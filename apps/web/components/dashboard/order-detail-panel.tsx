@@ -183,6 +183,7 @@ export function OrderDetailPanel({ orderId, onReschedulePickup, refreshToken = 0
     if (status === "packing") return "Packing";
     if (status === "shipped") return "Shipped";
     if (status === "delivered") return "Delivered";
+    if (status === "cancelled") return "Cancelled";
     return status;
   }
 
@@ -255,7 +256,10 @@ export function OrderDetailPanel({ orderId, onReschedulePickup, refreshToken = 0
                   {" • "}Created {new Date(order.created_at).toLocaleString()}
                 </p>
               </div>
-              {order.fulfillment_method === "pickup" && order.fulfillment_status !== "delivered" && onReschedulePickup ? (
+              {order.fulfillment_method === "pickup" &&
+              order.fulfillment_status !== "delivered" &&
+              order.fulfillment_status !== "cancelled" &&
+              onReschedulePickup ? (
                 <Button type="button" onClick={() => onReschedulePickup(order.id)} variant="outline" size="sm">
                   Reschedule pickup
                 </Button>

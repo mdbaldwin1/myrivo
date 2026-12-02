@@ -35,7 +35,7 @@ type OrderWithFeeBreakdown = {
   status: "pending" | "paid" | "failed" | "cancelled";
   fulfillment_method: "pickup" | "shipping" | null;
   fulfillment_label: string | null;
-  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
   pickup_location_id: string | null;
   pickup_window_start_at: string | null;
   pickup_window_end_at: string | null;
@@ -52,7 +52,7 @@ type OrderWithFeeBreakdown = {
 
 type CurrentOrderLifecycleRow = {
   status: "pending" | "paid" | "failed" | "cancelled";
-  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered";
+  fulfillment_status: "pending_fulfillment" | "packing" | "shipped" | "delivered" | "cancelled";
   fulfillment_method: "pickup" | "shipping" | null;
   pickup_window_start_at: string | null;
   pickup_window_end_at: string | null;
