@@ -3950,6 +3950,14 @@ describe("durable digital delivery", () => {
          from public.inventory_movements where order_id = '${fixture.orderId}'`,
       ),
     ).toBe("2:0");
+    expect(
+      runSql(
+        "full_chain",
+        `select p.inventory_qty::text || ':' || v.inventory_qty::text
+         from public.products p join public.product_variants v on v.product_id = p.id
+         where p.id = '${fixture.productId}'`,
+      ),
+    ).toBe("10:10");
   });
 
   it("does not restore a full refund after physical fulfillment has started", () => {
